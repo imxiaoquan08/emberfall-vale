@@ -7,7 +7,7 @@ export function stageShot(name, state, shards, herbs) {
   if (name === 'cover') {
     // Riding the gold road above Ember Village at golden hour, castle and windmill ahead.
     state.quest = 1;
-    state.counts.shards = 5;
+    state.counts.shards = 5; state.counts.chests = 1;
     shards.forEach((s) => { s.taken = true; });
     state.mounted = true;
     state.player.x = 780; state.player.y = 1060; state.player.face = 1;
@@ -29,7 +29,7 @@ export function stageShot(name, state, shards, herbs) {
   } else if (name === 'route') {
     // Crossing the river bridge toward Moon Falls, slimes ahead, herbs glowing.
     state.quest = 2;
-    state.counts.shards = 5; state.counts.beaconWindmill = 1; state.counts.herbs = 1;
+    state.counts.shards = 5; state.counts.beaconWindmill = 1; state.counts.herbs = 1; state.counts.chests = 2;
     shards.forEach((s) => { s.taken = true; });
     herbs[0].taken = true;
     state.mounted = true;
@@ -42,7 +42,7 @@ export function stageShot(name, state, shards, herbs) {
   } else if (name === 'shrine') {
     // Dusk at the Crystal Shrine, crystal awake, full map open showing the whole vale.
     state.quest = 4;
-    state.counts.shards = 5; state.counts.beaconWindmill = 1; state.counts.herbs = 4; state.counts.shrine = 1;
+    state.counts.shards = 5; state.counts.beaconWindmill = 1; state.counts.herbs = 4; state.counts.shrine = 1; state.counts.chests = 3;
     shards.forEach((s) => { s.taken = true; });
     herbs.forEach((s) => { s.taken = true; });
     state.player.x = 2040; state.player.y = 840; state.player.face = 1;
@@ -50,6 +50,16 @@ export function stageShot(name, state, shards, herbs) {
     state.cam.x = 2100; state.cam.y = 760; state.cam.zoom = 0.82;
     state.dayT = 0.8;
     state.mapOpen = true;
+  } else if (name === 'chest') {
+    // Riverbank treasure chest, unopened, interact hint showing (smoke-test scene).
+    state.quest = 2;
+    state.counts.shards = 5; state.counts.beaconWindmill = 1; state.counts.herbs = 1;
+    shards.forEach((s) => { s.taken = true; });
+    herbs[0].taken = true;
+    state.player.x = 1718; state.player.y = 1196; state.player.face = 1;
+    state.horse.x = 1620; state.horse.y = 1260; state.horse.face = 1;
+    state.cam.x = 1740; state.cam.y = 1130; state.cam.zoom = 0.95;
+    state.dayT = 0.46;
   } else {
     state.mode = 'title';
     state.cam.x = 900; state.cam.y = 950; state.cam.zoom = 0.62;

@@ -74,6 +74,16 @@ export const HERBS = [
   { x: 1500, y: 1010 }, { x: 1660, y: 1120 }, { x: 1400, y: 1180 }, { x: 1820, y: 1080 },
 ].map((s, i) => ({ ...s, id: i, taken: false }));
 
+/** Hidden treasure chests: optional exploration rewards, opened with E. */
+export const CHESTS = [
+  { x: 356, y: 842, gold: 25 },   // Gull Coast, south of the lighthouse road
+  { x: 1768, y: 1176, gold: 30 }, // riverbank east of the bridge, herb country
+  { x: 1962, y: 1372, gold: 35 }, // Moon Falls lakeshore
+  { x: 2268, y: 1018, gold: 40 }, // south of the Crystal Shrine
+  { x: 1120, y: 1560, gold: 30 }, // coast road above Lantern Harbor
+  { x: 2046, y: 452, gold: 45 },  // Dragon Roost approach
+].map((c, i) => ({ ...c, id: i, opened: false }));
+
 export const NPCS = [
   { name: 'Mira the Baker', x: 660, y: 1130, color: '#ff8fab', line: 'The beacons went dark at dusk. Follow the gold route on your map, traveler!' },
   { name: 'Old Fenwick', x: 980, y: 920, color: '#8affc1', line: 'Windmill Hill first, then the bridge. Mind the slimes by the river.' },

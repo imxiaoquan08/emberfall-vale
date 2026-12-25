@@ -1,12 +1,12 @@
 // Emberfall Vale — game loop, movement, combat, quests and camera.
 // Explore on foot or by horse, follow the gold route, relight the five beacons.
-import { WORLD, HOUSES, TREES, ROCKS, LANDMARKS, NPCS, SHARDS, HERBS, REGION_NAMES, makeSlimes } from './world.js';
+import { WORLD, HOUSES, TREES, ROCKS, LANDMARKS, NPCS, SHARDS, HERBS, CHESTS, REGION_NAMES, makeSlimes } from './world.js';
 import { QUESTS, questProgress } from './quests.js';
 import {
   drawTerrain, drawTree, drawHouse, drawLandmark, drawRock, drawPerson, drawHorse,
-  drawSlime, drawCollectible, drawNpc, landmarkLabel, clamp, lerp, roundRect,
+  drawSlime, drawCollectible, drawNpc, drawChest, landmarkLabel, clamp, lerp, roundRect,
 } from './render.js';
-import { drawQuestPanel, drawMap, drawCompass, drawStatus, drawBanner, drawDialogue, drawTitle, drawVictory } from './hud.js';
+import { drawQuestPanel, drawMap, drawCompass, drawStatus, drawBanner, drawDialogue, drawTitle, drawVictory, drawInteractHint } from './hud.js';
 import { ensureAudio, sfx, updateMelody, toggleMute } from './audio.js';
 import { stageShot } from './shots.js';
 
@@ -32,7 +32,7 @@ export function freshState() {
     mounted: false,
     hp: 5, stamina: 1, coins: 12, hurtCd: 0, swing: 0, swingCd: 0,
     quest: 0,
-    counts: { shards: 0, herbs: 0, beaconWindmill: 0, shrine: 0, beaconCastle: 0 },
+    counts: { shards: 0, herbs: 0, beaconWindmill: 0, shrine: 0, beaconCastle: 0, chests: 0 },
     slimes: makeSlimes(),
     particles: [], floaters: [], birds: [],
     banner: { title: '', sub: '', t: 0 },
@@ -82,8 +82,35 @@ function completeQuestIfReady() {
   }
 }
 
+function nearestChest() {
+  const p = state.player;
+  return CHESTS.find((c) => !c.opened && Math.hypot(c.x - p.x, c.y - p.y) < 92) || null;
+}
+
 function interact() {
   const p = state.player;
+  // treasure chests first: they are the reason you walked off the road
+  const chest = nearestChest();
+  if (chest) {
+    chest.opened = true;
+    state.counts.chests += 1;
+    state.coins += chest.gold;
+    const healed = state.hp < 5;
+    state.hp = Math.min(5, state.hp + 1);
+    sfx.quest();
+    burst(chest.x, chest.y - 40, '#ffd166', 40, 200);
+    floater(chest.x, chest.y - 92, `▬ +${chest.gold} gold${healed ? ' · +1 ♥' : ''}  (${state.counts.chests}/${CHESTS.length})`, '#ffe08a');
+    announce(`Treasure chest opened. Plus ${chest.gold} gold. ${state.counts.chests} of ${CHESTS.length} chests found.`);
+    return;
+  }
+  // dismount before talking, so E near an NPC never traps you in dialogue on horseback
+  if (state.mounted) {
+    state.mounted = false;
+    state.horse.x = p.x - 46 * p.face; state.horse.y = p.y + 8; state.horse.face = p.face;
+    p.vx = 0; p.vy = 0;
+    floater(p.x, p.y - 96, 'Dismounted', '#eaf3ff');
+    return;
+  }
   // talk to a nearby NPC
   for (const npc of NPCS) {
     if (Math.hypot(npc.x - p.x, npc.y - p.y) < 86) {
@@ -92,12 +119,8 @@ function interact() {
       return;
     }
   }
-  // mount / dismount: whistle brings the horse trotting over
-  if (state.mounted) {
-    state.mounted = false;
-    state.horse.x = p.x - 46 * p.face; state.horse.y = p.y + 8; state.horse.face = p.face;
-    floater(p.x, p.y - 96, 'Dismounted', '#eaf3ff');
-  } else {
+  // mount: whistle brings the horse trotting over
+  {
     state.mounted = true;
     sfx.neigh();
     floater(p.x, p.y - 110, '🐴 Riding! SHIFT to gallop', '#ffe08a');
@@ -171,6 +194,15 @@ function update(dt) {
   } else { p.vx = wantVx; p.vy = wantVy; }
   p.x = clamp(p.x + p.vx * dt, 60, WORLD.width - 60);
   p.y = clamp(p.y + p.vy * dt, 90, WORLD.height - 50);
+  // houses are solid: push the player out along the smallest penetration axis
+  for (const h of HOUSES) {
+    const hw = h.w / 2 + 14, hh = h.h / 2 + 10;
+    const dxh = p.x - h.x, dyh = p.y - (h.y + 6);
+    if (Math.abs(dxh) < hw && Math.abs(dyh) < hh) {
+      if (hw - Math.abs(dxh) < hh - Math.abs(dyh)) p.x = h.x + Math.sign(dxh || 1) * hw;
+      else p.y = h.y + 6 + Math.sign(dyh || 1) * hh;
+    }
+  }
   if (dx) p.face = dx > 0 ? 1 : -1;
   if (p.moving) {
     p.walk += dt * (state.mounted ? 11 : 9.5);
@@ -237,7 +269,10 @@ function update(dt) {
       burst(p.x, p.y - 44, '#ff6b8a', 18, 150);
       floater(p.x, p.y - 104, 'Ouch! −1 ♥', '#ff8fab');
       if (state.hp <= 0) {
-        state.hp = 5; p.x = 620; p.y = 1120; state.mounted = false;
+        state.hp = 5; p.x = 620; p.y = 1120; p.vx = 0; p.vy = 0;
+        state.mounted = false; state.moveTarget = null; state.dialogue = null;
+        state.horse.x = 700; state.horse.y = 1170; state.horse.face = -1;
+        state.cam.x = p.x; state.cam.y = p.y;
         banner('You wake in Ember Village', 'Mira patched you up. The route still glows gold.', 3.6);
       }
     }
@@ -340,6 +375,7 @@ function draw() {
   for (const s of SHARDS) if (!s.taken && inView(s.x, s.y)) drawables.push({ y: s.y, fn: () => drawCollectible(ctx, s.x, s.y, 'shard', state.time, s.id * 1.3) });
   for (const s of HERBS) if (!s.taken && inView(s.x, s.y)) drawables.push({ y: s.y, fn: () => drawCollectible(ctx, s.x, s.y, 'herb', state.time, s.id * 1.7) });
   for (const s of state.slimes) if (s.alive && inView(s.x, s.y)) drawables.push({ y: s.y, fn: () => drawSlime(ctx, s, state.time) });
+  for (const c of CHESTS) if (inView(c.x, c.y)) drawables.push({ y: c.y, fn: () => drawChest(ctx, c, state.time) });
   if (!state.mounted) drawables.push({ y: state.horse.y, fn: () => drawHorse(ctx, state.horse.x, state.horse.y, state.horse.face, state.horse.gallop, state.time) });
   drawables.push({
     y: state.player.y + 2,
@@ -392,6 +428,19 @@ function draw() {
     ctx.moveTo(b.x - 13, b.y + flap); ctx.quadraticCurveTo(b.x - 4, b.y - 5, b.x, b.y);
     ctx.quadraticCurveTo(b.x + 4, b.y - 5, b.x + 13, b.y + flap); ctx.stroke();
   }
+  if (state.dayT <= 0.72) {
+    for (let i = 0; i < 22; i++) {
+      const drift = (state.time * (14 + (i % 5) * 4) + i * 173) % (view.w + 160);
+      const x = view.x - 80 + drift;
+      const y = view.y + ((i * 211) % Math.max(1, view.h)) + Math.sin(state.time * 1.3 + i * 2.2) * 22;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(state.time * 1.6 + i);
+      ctx.globalAlpha = 0.34;
+      ctx.fillStyle = i % 3 ? '#ffb7cd' : '#fff3f8';
+      ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
   if (state.dayT > 0.72) {
     for (let i = 0; i < 46; i++) {
       const x = view.x + ((i * 271 + Math.sin(state.time * 0.7 + i) * 60 + WORLD.width) % Math.max(1, view.w));
@@ -424,6 +473,15 @@ function draw() {
   const targetAngle = target ? Math.atan2(target.y - state.player.y, target.x - state.player.x) : null;
   if (!state.mapOpen) drawCompass(ctx, W, heading, targetAngle);
   drawStatus(ctx, W, H, state);
+  if (state.mode === 'play' && !state.mapOpen && !state.dialogue) {
+    const chest = nearestChest();
+    const npc = NPCS.find((n) => Math.hypot(n.x - state.player.x, n.y - state.player.y) < 86);
+    drawInteractHint(ctx, W, H,
+      chest ? 'E — open treasure chest'
+        : state.mounted ? 'E — dismount'
+        : npc ? `E — talk to ${npc.name}`
+        : null);
+  }
   drawBanner(ctx, W, state.banner);
   drawDialogue(ctx, W, H, state.dialogue);
   if (state.mode === 'victory') drawVictory(ctx, W, H, state.time);

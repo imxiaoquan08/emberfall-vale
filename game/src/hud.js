@@ -1,6 +1,6 @@
 // Heads-up display: quest panel, minimap with the gold route, compass and status bars.
 // The map is drawn from the same roads and landmarks as the world, so it always matches.
-import { WORLD, ROADS, RIVER, LANDMARKS } from './world.js';
+import { WORLD, ROADS, RIVER, LANDMARKS, CHESTS } from './world.js';
 import { QUESTS } from './quests.js';
 import { roundRect, clamp } from './render.js';
 
@@ -13,7 +13,7 @@ function panel(ctx, x, y, w, h, alpha = 0.78) {
 }
 
 export function drawQuestPanel(ctx, state, progress) {
-  const x = 18, y = 18, w = 356, h = progress && progress.need > 1 ? 136 : progress ? 118 : 96;
+  const x = 18, y = 18, w = 356, h = progress && progress.need > 1 ? 158 : progress ? 140 : 96;
   panel(ctx, x, y, w, h);
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffd166'; ctx.font = '800 13px system-ui, sans-serif';
@@ -23,6 +23,10 @@ export function drawQuestPanel(ctx, state, progress) {
   ctx.fillStyle = '#d7e6f5'; ctx.font = '500 14.5px system-ui, sans-serif';
   const text = progress ? progress.quest.task : 'Free roam: visit every landmark, ride the coast road.';
   wrapText(ctx, text, x + 18, y + 80, w - 36, 19, 2);
+  if (progress && progress.quest.tip) {
+    ctx.fillStyle = '#9ad1ff'; ctx.font = 'italic 600 12.5px system-ui, sans-serif';
+    ctx.fillText(progress.quest.tip, x + 18, y + h - (progress.need > 1 ? 38 : 16));
+  }
   if (progress && progress.need > 1) {
     ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(ctx, x + 18, y + h - 24, w - 90, 10, 5); ctx.fill();
     ctx.fillStyle = '#ffd166';
@@ -117,6 +121,14 @@ export function drawMap(ctx, state, box, opts = {}) {
       ctx.fillStyle = '#fff'; ctx.fillText(lm.name, px, py + 30);
     }
   }
+  for (const chest of CHESTS) {
+    const [cx, cy] = mapPoint(chest.x, chest.y, box);
+    ctx.fillStyle = chest.opened ? 'rgba(160,160,160,0.8)' : '#ffd166';
+    ctx.strokeStyle = 'rgba(90,55,0,0.9)'; ctx.lineWidth = 1.4;
+    const cs = full ? 6 : 4;
+    ctx.fillRect(cx - cs, cy - cs * 0.7, cs * 2, cs * 1.4);
+    ctx.strokeRect(cx - cs, cy - cs * 0.7, cs * 2, cs * 1.4);
+  }
   // player arrow
   const [px, py] = mapPoint(state.player.x, state.player.y, box);
   ctx.save(); ctx.translate(px, py); ctx.rotate(Math.atan2(state.player.vy, state.player.vx) || -Math.PI / 2);
@@ -126,6 +138,28 @@ export function drawMap(ctx, state, box, opts = {}) {
   ctx.strokeStyle = '#c94f6d'; ctx.lineWidth = 2.4; ctx.stroke();
   ctx.restore();
   ctx.restore();
+  if (full) {
+    const lx = box.x + 14, ly = box.y + box.h - 142;
+    panel(ctx, lx, ly, 196, 128, 0.88);
+    ctx.fillStyle = '#ffd166'; ctx.font = '800 12px system-ui'; ctx.textAlign = 'left';
+    ctx.fillText('LEGEND', lx + 14, ly + 22);
+    ctx.font = '600 12.5px system-ui'; ctx.fillStyle = '#eaf3ff';
+    const rows = [
+      ['#ffd166', '◆  quest route & goal'],
+      ['#e8cf96', '━  roads'],
+      ['#5fb2d4', '━  river & sea'],
+      ['#ffd166', '▬  treasure chest (E)'],
+      ['#ffffff', '➤  you'],
+    ];
+    rows.forEach(([color, label], i) => {
+      ctx.fillStyle = color;
+      ctx.fillText(label.slice(0, 1), lx + 14, ly + 42 + i * 15);
+      ctx.fillStyle = '#eaf3ff';
+      ctx.fillText(label.slice(2), lx + 34, ly + 42 + i * 15);
+    });
+    ctx.fillStyle = '#9ad1ff'; ctx.font = 'italic 600 11.5px system-ui';
+    ctx.fillText('M / Esc closes the map', box.x + box.w - 150, box.y - 14);
+  }
   ctx.strokeStyle = 'rgba(255,209,102,0.5)'; ctx.lineWidth = 2;
   roundRect(ctx, box.x, box.y, box.w, box.h, 12); ctx.stroke();
 }
@@ -175,7 +209,7 @@ export function drawStatus(ctx, w, h, state) {
   ctx.fillStyle = '#9ad1ff';
   ctx.fillText(`❀ ${state.counts.herbs}`, x + 262, y + 32);
   ctx.fillStyle = '#ffe08a'; ctx.font = '700 13px system-ui';
-  ctx.fillText(`🪙 ${state.coins} gold`, x + 212, y + 56);
+  ctx.fillText(`🪙 ${state.coins} gold · ▬ ${state.counts.chests || 0}/${CHESTS.length}`, x + 212, y + 56);
   // controls hint
   ctx.fillStyle = 'rgba(16,26,42,0.62)';
   const hint = 'WASD move · mouse aim · SPACE / click sword · E talk / mount · M map · wheel zoom';
@@ -184,6 +218,17 @@ export function drawStatus(ctx, w, h, state) {
   roundRect(ctx, w - hw - 18, h - 48, hw, 32, 16); ctx.fill();
   ctx.fillStyle = '#eaf3ff'; ctx.textAlign = 'center';
   ctx.fillText(hint, w - hw / 2 - 18, h - 27);
+}
+
+export function drawInteractHint(ctx, w, h, hint) {
+  if (!hint) return;
+  ctx.font = '800 15px system-ui'; ctx.textAlign = 'center';
+  const hw = ctx.measureText(hint).width + 44;
+  ctx.fillStyle = 'rgba(16,26,42,0.85)';
+  roundRect(ctx, w / 2 - hw / 2, h - 150, hw, 36, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,209,102,0.8)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#ffe9bd';
+  ctx.fillText(hint, w / 2, h - 127);
 }
 
 export function drawBanner(ctx, w, banner) {

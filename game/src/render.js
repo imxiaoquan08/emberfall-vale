@@ -80,11 +80,31 @@ export function drawTerrain(ctx, view, time) {
   ctx.strokeStyle = '#74c6dd'; ctx.lineWidth = 72; pathThrough(ctx, RIVER); ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 4; ctx.setLineDash([26, 34]); ctx.lineDashOffset = -time * 40;
   pathThrough(ctx, RIVER.map(([x, y]) => [x - 16, y])); ctx.stroke(); ctx.setLineDash([]);
-  // lake by Moon Falls
+  ctx.strokeStyle = 'rgba(220,245,255,0.4)'; ctx.lineWidth = 3; ctx.setLineDash([14, 46]); ctx.lineDashOffset = -time * 26;
+  pathThrough(ctx, RIVER.map(([x, y]) => [x + 20, y])); ctx.stroke(); ctx.setLineDash([]);
+  // sun sparkles drifting downstream
+  for (let i = 0; i < 34; i++) {
+    const seg = ((i * 0.618 + time * 0.016) % 1 + 1) % 1;
+    const fi = seg * (RIVER.length - 1);
+    const si = clamp(Math.floor(fi) || 0, 0, RIVER.length - 2), ft = clamp(fi - si, 0, 1);
+    const x = lerp(RIVER[si][0], RIVER[si + 1][0], ft) + Math.sin(i * 7.3) * 26;
+    const y = lerp(RIVER[si][1], RIVER[si + 1][1], ft);
+    if (x < view.x - 40 || x > view.x + view.w + 40 || y < view.y - 40 || y > view.y + view.h + 40) continue;
+    const tw = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.6 + i * 1.9));
+    ctx.fillStyle = `rgba(255,255,255,${0.55 * tw})`;
+    ctx.beginPath(); ctx.ellipse(x, y, 9 * tw + 3, 2.6, 0.2, 0, TAU); ctx.fill();
+  }
+  // lake by Moon Falls, with expanding ripple rings
   ctx.fillStyle = '#63b8d4';
   ctx.beginPath(); ctx.ellipse(1780, 1330, 190, 96, 0.2, 0, TAU); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.35)';
   ctx.beginPath(); ctx.ellipse(1720, 1300, 110, 42, 0.2, 0, TAU); ctx.fill();
+  for (let i = 0; i < 6; i++) {
+    const cx = 1660 + (i * 83) % 240, cy = 1286 + (i * 47) % 88;
+    const phase = (time * 0.28 + i / 6) % 1;
+    ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - phase)})`; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 8 + phase * 42, 3.5 + phase * 17, 0.2, 0, TAU); ctx.stroke();
+  }
   // roads: pale dirt with darker edge and stepping stones
   for (const road of ROADS) {
     ctx.strokeStyle = '#b99a63'; ctx.lineWidth = 40; pathThrough(ctx, road); ctx.stroke();
@@ -145,6 +165,14 @@ export function drawTree(ctx, t, time) {
 }
 
 export function drawHouse(ctx, h, time) {
+  // long soft cast shadow, then the contact shadow
+  ctx.fillStyle = 'rgba(30,50,30,0.16)';
+  ctx.beginPath();
+  ctx.moveTo(h.x - h.w / 2, h.y + h.h / 2);
+  ctx.lineTo(h.x + h.w / 2, h.y + h.h / 2);
+  ctx.lineTo(h.x + h.w / 2 + 58, h.y + h.h / 2 + 30);
+  ctx.lineTo(h.x - h.w / 2 + 58, h.y + h.h / 2 + 30);
+  ctx.closePath(); ctx.fill();
   shadow(ctx, h.x + 10, h.y + h.h / 2 + 8, h.w * 0.62, 15);
   ctx.fillStyle = '#f3e2c2'; roundRect(ctx, h.x - h.w / 2, h.y - h.h / 2, h.w, h.h, 6); ctx.fill();
   ctx.fillStyle = '#e2c491'; ctx.fillRect(h.x - h.w / 2, h.y + h.h / 2 - 10, h.w, 10);
@@ -169,6 +197,11 @@ export function drawHouse(ctx, h, time) {
   }
   // door and glowing windows
   ctx.fillStyle = '#7a4a2a'; roundRect(ctx, h.x - 11, h.y + 2, 22, h.h / 2 - 2, 9); ctx.fill();
+  for (const wx of [h.x - h.w / 2 + 19, h.x + h.w / 2 - 19]) {
+    const glow = ctx.createRadialGradient(wx, h.y, 2, wx, h.y, 34);
+    glow.addColorStop(0, 'rgba(255,205,90,0.55)'); glow.addColorStop(1, 'rgba(255,180,60,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(wx, h.y, 34, 0, TAU); ctx.fill();
+  }
   ctx.fillStyle = '#ffd166';
   ctx.fillRect(h.x - h.w / 2 + 12, h.y - 8, 15, 15); ctx.fillRect(h.x + h.w / 2 - 27, h.y - 8, 15, 15);
   ctx.strokeStyle = '#7a4a2a'; ctx.lineWidth = 2;
@@ -515,6 +548,47 @@ export function drawCollectible(ctx, x, y, kind, time, phase = 0) {
     }
     ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, -20, 4.5, 0, TAU); ctx.fill();
   }
+  ctx.restore();
+}
+
+export function drawChest(ctx, chest, time) {
+  const { x, y } = chest;
+  shadow(ctx, x + 4, y + 8, 30, 10);
+  if (!chest.opened) {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3 + chest.id * 2.1);
+    const glow = ctx.createRadialGradient(x, y - 16, 2, x, y - 16, 54);
+    glow.addColorStop(0, `rgba(255,215,110,${0.35 + pulse * 0.3})`); glow.addColorStop(1, 'rgba(255,200,80,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y - 16, 54, 0, TAU); ctx.fill();
+    // sparkles rising off the lid
+    ctx.fillStyle = '#ffe9a3';
+    for (let i = 0; i < 4; i++) {
+      const p = (time * 0.5 + i / 4 + chest.id * 0.37) % 1;
+      ctx.globalAlpha = 1 - p;
+      ctx.beginPath(); ctx.arc(x + Math.sin(i * 2.7 + chest.id) * 20, y - 34 - p * 34, 2.6, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = '#7a4a2a'; roundRect(ctx, -27, -18, 54, 30, 5); ctx.fill();
+  ctx.fillStyle = '#96603a'; ctx.fillRect(-27, -18, 54, 9);
+  if (chest.opened) {
+    // lid thrown back, gold heaped inside
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.ellipse(0, -19, 22, 8, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffe9a3';
+    for (const dx of [-12, 0, 12]) { ctx.beginPath(); ctx.arc(dx, -23, 5, 0, TAU); ctx.fill(); }
+    ctx.save(); ctx.translate(-27, -18); ctx.rotate(-1.15);
+    ctx.fillStyle = '#8a5a34'; roundRect(ctx, 0, -17, 54, 18, 8); ctx.fill();
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#8a5a34';
+    ctx.beginPath(); ctx.moveTo(-28, -16); ctx.quadraticCurveTo(0, -42, 28, -16); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#c98a3b'; ctx.fillRect(-28, -19, 56, 5);
+    ctx.fillStyle = '#ffd166'; roundRect(ctx, -7, -24, 14, 17, 3); ctx.fill();
+    ctx.fillStyle = '#7a4a00'; ctx.beginPath(); ctx.arc(0, -17, 3.4, 0, TAU); ctx.fill();
+    ctx.fillRect(-1.6, -17, 3.2, 7);
+  }
+  ctx.fillStyle = '#5e3a1e'; ctx.fillRect(-27, -4, 54, 4);
   ctx.restore();
 }
 
