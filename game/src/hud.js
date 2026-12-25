@@ -1,0 +1,251 @@
+// Heads-up display: quest panel, minimap with the gold route, compass and status bars.
+// The map is drawn from the same roads and landmarks as the world, so it always matches.
+import { WORLD, ROADS, RIVER, LANDMARKS } from './world.js';
+import { QUESTS } from './quests.js';
+import { roundRect, clamp } from './render.js';
+
+const TAU = Math.PI * 2;
+
+function panel(ctx, x, y, w, h, alpha = 0.78) {
+  ctx.fillStyle = `rgba(16,26,42,${alpha})`;
+  roundRect(ctx, x, y, w, h, 16); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,209,102,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+}
+
+export function drawQuestPanel(ctx, state, progress) {
+  const x = 18, y = 18, w = 356, h = progress && progress.need > 1 ? 136 : progress ? 118 : 96;
+  panel(ctx, x, y, w, h);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffd166'; ctx.font = '800 13px system-ui, sans-serif';
+  ctx.fillText(progress ? `✦ QUEST ${state.quest + 1} / ${QUESTS.length}` : '✦ QUEST COMPLETE', x + 18, y + 28);
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 21px Georgia, serif';
+  ctx.fillText(progress ? progress.quest.title : 'Emberfall Vale is saved!', x + 18, y + 56);
+  ctx.fillStyle = '#d7e6f5'; ctx.font = '500 14.5px system-ui, sans-serif';
+  const text = progress ? progress.quest.task : 'Free roam: visit every landmark, ride the coast road.';
+  wrapText(ctx, text, x + 18, y + 80, w - 36, 19, 2);
+  if (progress && progress.need > 1) {
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(ctx, x + 18, y + h - 24, w - 90, 10, 5); ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    roundRect(ctx, x + 18, y + h - 24, (w - 90) * (progress.have / progress.need), 10, 5); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '700 14px system-ui';
+    ctx.fillText(`${progress.have} / ${progress.need}`, x + w - 58, y + h - 14);
+  }
+}
+
+function wrapText(ctx, text, x, y, maxW, lineH, maxLines) {
+  const words = text.split(' ');
+  let line = '', lines = 0;
+  for (const word of words) {
+    if (ctx.measureText(`${line} ${word}`).width > maxW && line) {
+      ctx.fillText(line, x, y + lines * lineH); lines++;
+      if (lines >= maxLines) return;
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line && lines < maxLines) ctx.fillText(line, x, y + lines * lineH);
+}
+
+function mapPoint(x, y, box) {
+  return [box.x + (x / WORLD.width) * box.w, box.y + (y / WORLD.height) * box.h];
+}
+
+export function drawMap(ctx, state, box, opts = {}) {
+  const { full = false, target = null, time = 0 } = opts;
+  panel(ctx, box.x - 10, box.y - 34, box.w + 20, box.h + 46, full ? 0.92 : 0.82);
+  ctx.fillStyle = '#ffd166'; ctx.font = '800 13px system-ui'; ctx.textAlign = 'left';
+  ctx.fillText(full ? '🗺  MAP OF EMBERFALL VALE' : '🗺 MAP', box.x + 2, box.y - 14);
+  if (!full) {
+    ctx.fillStyle = '#d7e6f5'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'right';
+    ctx.fillText('M = full map', box.x + box.w, box.y - 14);
+  }
+  ctx.save();
+  roundRect(ctx, box.x, box.y, box.w, box.h, 12); ctx.clip();
+  const g = ctx.createLinearGradient(0, box.y, 0, box.y + box.h);
+  g.addColorStop(0, '#7d9b6a'); g.addColorStop(1, '#b3ac68');
+  ctx.fillStyle = g; ctx.fillRect(box.x, box.y, box.w, box.h);
+  ctx.fillStyle = '#3d84b8';
+  ctx.beginPath(); ctx.moveTo(box.x, box.y);
+  for (let i = 0; i <= 10; i++) {
+    const wy = (i / 10) * WORLD.height;
+    const [px, py] = mapPoint(215 + Math.sin(wy * 0.008 + 1.4) * 55, wy, box);
+    ctx.lineTo(px, py);
+  }
+  ctx.lineTo(box.x, box.y + box.h); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#5fb2d4'; ctx.lineWidth = Math.max(3, box.w * 0.02); ctx.lineCap = 'round';
+  ctx.beginPath();
+  RIVER.forEach(([x, y], i) => { const [px, py] = mapPoint(x, y, box); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+  ctx.stroke();
+  ctx.fillStyle = '#8b93ad';
+  for (let i = 0; i < 13; i++) {
+    const [px, py] = mapPoint(220 + i * 190, 110, box);
+    const s = box.w * 0.028;
+    ctx.beginPath(); ctx.moveTo(px - s, py + s * 0.7); ctx.lineTo(px, py - s * 0.8); ctx.lineTo(px + s, py + s * 0.7); ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = '#e8cf96'; ctx.lineWidth = Math.max(2.4, box.w * 0.011);
+  for (const road of ROADS) {
+    ctx.beginPath();
+    road.forEach(([x, y], i) => { const [px, py] = mapPoint(x, y, box); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+    ctx.stroke();
+  }
+  // gold quest route: dashed line from the player to the objective
+  if (target) {
+    const [px, py] = mapPoint(state.player.x, state.player.y, box);
+    const [tx, ty] = mapPoint(target.x, target.y, box);
+    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = full ? 5 : Math.max(3, box.w * 0.013);
+    ctx.setLineDash([9, 7]); ctx.lineDashOffset = -time * 26;
+    ctx.beginPath(); ctx.moveTo(px, py);
+    ctx.quadraticCurveTo((px + tx) / 2, Math.min(py, ty) - box.h * 0.08, tx, ty); ctx.stroke();
+    ctx.setLineDash([]);
+    const pulse = 1 + Math.sin(time * 4.4) * 0.22;
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.arc(tx, ty, 10 * pulse * (full ? 1.5 : 1), 0, TAU); ctx.fill();
+    ctx.fillStyle = '#7a4a00'; ctx.font = `900 ${full ? 19 : 13}px system-ui`; ctx.textAlign = 'center';
+    ctx.fillText('!', tx, ty + (full ? 7 : 5));
+  }
+  for (const lm of LANDMARKS) {
+    const [px, py] = mapPoint(lm.x, lm.y, box);
+    ctx.fillStyle = 'rgba(16,26,42,0.85)';
+    ctx.beginPath(); ctx.arc(px, py, full ? 13 : 9, 0, TAU); ctx.fill();
+    ctx.strokeStyle = lm.color; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = lm.color; ctx.font = `${full ? 14 : 10}px system-ui`; ctx.textAlign = 'center';
+    ctx.fillText(lm.icon, px, py + (full ? 5 : 3.5));
+    if (full) {
+      ctx.font = '700 14px Georgia, serif';
+      ctx.fillStyle = 'rgba(16,26,42,0.75)';
+      const w = ctx.measureText(lm.name).width + 14;
+      roundRect(ctx, px - w / 2, py + 15, w, 21, 10); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(lm.name, px, py + 30);
+    }
+  }
+  // player arrow
+  const [px, py] = mapPoint(state.player.x, state.player.y, box);
+  ctx.save(); ctx.translate(px, py); ctx.rotate(Math.atan2(state.player.vy, state.player.vx) || -Math.PI / 2);
+  if (!state.player.vx && !state.player.vy) ctx.rotate(-Math.PI / 2 - Math.atan2(state.player.vy, state.player.vx));
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-8, -7); ctx.lineTo(-4, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#c94f6d'; ctx.lineWidth = 2.4; ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,209,102,0.5)'; ctx.lineWidth = 2;
+  roundRect(ctx, box.x, box.y, box.w, box.h, 12); ctx.stroke();
+}
+
+export function drawCompass(ctx, w, heading, targetAngle) {
+  const cx = w / 2, y = 30, width = 330;
+  panel(ctx, cx - width / 2, 12, width, 38, 0.66);
+  const dirs = [['N', -Math.PI / 2], ['NE', -Math.PI / 4], ['E', 0], ['SE', Math.PI / 4], ['S', Math.PI / 2], ['SW', 3 * Math.PI / 4], ['W', Math.PI], ['NW', -3 * Math.PI / 4]];
+  ctx.textAlign = 'center';
+  for (const [label, ang] of dirs) {
+    let d = ang - heading;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    if (Math.abs(d) > 1.15) continue;
+    const x = cx + d * 135;
+    ctx.fillStyle = label === 'N' ? '#ff8a7a' : '#eaf3ff';
+    ctx.font = label.length === 1 ? '800 16px system-ui' : '700 12px system-ui';
+    ctx.fillText(label, x, y + 6);
+  }
+  if (targetAngle !== null) {
+    let d = targetAngle - heading;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    const x = cx + clamp(d, -1.15, 1.15) * 135;
+    ctx.fillStyle = '#ffd166'; ctx.font = '900 17px system-ui';
+    ctx.fillText('◆', x, y + 7);
+  }
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.moveTo(cx - 6, 12); ctx.lineTo(cx + 6, 12); ctx.lineTo(cx, 21); ctx.closePath(); ctx.fill();
+}
+
+export function drawStatus(ctx, w, h, state) {
+  const x = 18, y = h - 92;
+  panel(ctx, x, y, 330, 74, 0.74);
+  ctx.textAlign = 'left';
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = i < state.hp ? '#ff6b8a' : 'rgba(255,255,255,0.22)';
+    ctx.font = '21px system-ui';
+    ctx.fillText('♥', x + 16 + i * 27, y + 32);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(ctx, x + 16, y + 44, 170, 10, 5); ctx.fill();
+  ctx.fillStyle = '#8affc1'; roundRect(ctx, x + 16, y + 44, 170 * clamp(state.stamina, 0, 1), 10, 5); ctx.fill();
+  ctx.fillStyle = '#d7e6f5'; ctx.font = '600 11px system-ui';
+  ctx.fillText(state.mounted ? '🐴 RIDING — E to dismount' : 'STAMINA · SHIFT to sprint', x + 16, y + 68);
+  ctx.fillStyle = '#ffd166'; ctx.font = '800 17px system-ui';
+  ctx.fillText(`✦ ${state.counts.shards}`, x + 212, y + 32);
+  ctx.fillStyle = '#9ad1ff';
+  ctx.fillText(`❀ ${state.counts.herbs}`, x + 262, y + 32);
+  ctx.fillStyle = '#ffe08a'; ctx.font = '700 13px system-ui';
+  ctx.fillText(`🪙 ${state.coins} gold`, x + 212, y + 56);
+  // controls hint
+  ctx.fillStyle = 'rgba(16,26,42,0.62)';
+  const hint = 'WASD move · mouse aim · SPACE / click sword · E talk / mount · M map · wheel zoom';
+  ctx.font = '600 13px system-ui';
+  const hw = ctx.measureText(hint).width + 28;
+  roundRect(ctx, w - hw - 18, h - 48, hw, 32, 16); ctx.fill();
+  ctx.fillStyle = '#eaf3ff'; ctx.textAlign = 'center';
+  ctx.fillText(hint, w - hw / 2 - 18, h - 27);
+}
+
+export function drawBanner(ctx, w, banner) {
+  if (!banner || banner.t <= 0) return;
+  const alpha = clamp(Math.min(banner.t / 0.5, 1), 0, 1);
+  ctx.save(); ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(16,26,42,0.55)';
+  const tw = Math.max(ctx.measureText(banner.title).width, 320);
+  roundRect(ctx, w / 2 - tw / 2 - 40, 92, tw + 80, banner.sub ? 86 : 62, 18); ctx.fill();
+  ctx.fillStyle = '#ffd166'; ctx.font = '700 34px Georgia, serif';
+  ctx.fillText(banner.title, w / 2, 134);
+  if (banner.sub) {
+    ctx.fillStyle = '#eaf3ff'; ctx.font = '500 15px system-ui';
+    ctx.fillText(banner.sub, w / 2, 160);
+  }
+  ctx.restore();
+}
+
+export function drawDialogue(ctx, w, h, dialogue) {
+  if (!dialogue) return;
+  const bw = Math.min(680, w - 60), x = (w - bw) / 2, y = h - 196;
+  panel(ctx, x, y, bw, 88, 0.9);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffd166'; ctx.font = '800 15px system-ui';
+  ctx.fillText(dialogue.name, x + 22, y + 30);
+  ctx.fillStyle = '#ffffff'; ctx.font = '500 16.5px Georgia, serif';
+  wrapText(ctx, dialogue.line, x + 22, y + 56, bw - 44, 21, 2);
+}
+
+export function drawTitle(ctx, w, h, time) {
+  ctx.fillStyle = 'rgba(10,18,34,0.42)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd166'; ctx.font = '800 15px system-ui';
+  ctx.fillText('✦  A N   O P E N   W O R L D   A D V E N T U R E  ✦', w / 2, h * 0.24);
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 5;
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 84px Georgia, serif';
+  ctx.fillText('Emberfall Vale', w / 2, h * 0.24 + 88);
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.fillStyle = '#ffe9bd'; ctx.font = 'italic 500 20px Georgia, serif';
+  ctx.fillText('Cross the vale on foot or by horse. Follow the gold route. Relight every beacon.', w / 2, h * 0.24 + 128);
+  const bw = 270, bh = 58, bx = w / 2 - bw / 2, by = h * 0.24 + 162;
+  const pulse = 1 + Math.sin(time * 3) * 0.02;
+  ctx.save(); ctx.translate(w / 2, by + bh / 2); ctx.scale(pulse, pulse); ctx.translate(-w / 2, -(by + bh / 2));
+  ctx.fillStyle = '#c94f6d'; roundRect(ctx, bx, by, bw, bh, 29); ctx.fill();
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = '800 22px system-ui';
+  ctx.fillText('▶  BEGIN THE JOURNEY', w / 2, by + 38);
+  ctx.restore();
+  ctx.fillStyle = 'rgba(234,243,255,0.92)'; ctx.font = '600 14.5px system-ui';
+  ctx.fillText('WASD / arrows to walk · SHIFT sprint · E talk & mount your horse · SPACE sword · M full map', w / 2, by + 102);
+  return { x: bx, y: by, w: bw, h: bh };
+}
+
+export function drawVictory(ctx, w, h, time) {
+  ctx.fillStyle = 'rgba(10,18,34,0.38)'; ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd166'; ctx.font = '700 58px Georgia, serif';
+  ctx.fillText('✦ Every Beacon Burns ✦', w / 2, h * 0.34);
+  ctx.fillStyle = '#fff'; ctx.font = '500 20px Georgia, serif';
+  ctx.fillText('Emberfall Vale is saved. Keep exploring — the dragon still circles the Roost.', w / 2, h * 0.34 + 44);
+  ctx.font = '700 16px system-ui'; ctx.fillStyle = '#ffe9bd';
+  ctx.fillText('Press ENTER to keep roaming', w / 2, h * 0.34 + 92 + Math.sin(time * 3) * 3);
+}
