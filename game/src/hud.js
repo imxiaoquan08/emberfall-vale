@@ -12,27 +12,24 @@ function panel(ctx, x, y, w, h, alpha = 0.78) {
   ctx.strokeStyle = 'rgba(255,209,102,0.55)'; ctx.lineWidth = 2; ctx.stroke();
 }
 
-export function drawQuestPanel(ctx, state, progress) {
-  const x = 18, y = 18, w = 356, h = progress && progress.need > 1 ? 158 : progress ? 140 : 96;
+export function drawQuestPanel(ctx, state, progress, targetDist = null) {
+  const x = 16, y = 16, w = 302, h = progress && progress.need > 1 ? 142 : progress ? 128 : 92;
   panel(ctx, x, y, w, h);
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffd166'; ctx.font = '800 13px system-ui, sans-serif';
   ctx.fillText(progress ? `✦ QUEST ${state.quest + 1} / ${QUESTS.length}` : '✦ QUEST COMPLETE', x + 18, y + 28);
   ctx.fillStyle = '#ffffff'; ctx.font = '700 21px Georgia, serif';
-  ctx.fillText(progress ? progress.quest.title : 'Emberfall Vale is saved!', x + 18, y + 56);
+  ctx.fillText(progress ? progress.quest.title : 'Emberfall Vale is saved!', x + 16, y + 54);
   ctx.fillStyle = '#d7e6f5'; ctx.font = '500 14.5px system-ui, sans-serif';
   const text = progress ? progress.quest.task : 'Free roam: visit every landmark, ride the coast road.';
-  wrapText(ctx, text, x + 18, y + 80, w - 36, 19, 2);
-  if (progress && progress.quest.tip) {
-    ctx.fillStyle = '#9ad1ff'; ctx.font = 'italic 600 12.5px system-ui, sans-serif';
-    ctx.fillText(progress.quest.tip, x + 18, y + h - (progress.need > 1 ? 38 : 16));
-  }
+  wrapText(ctx, text, x + 16, y + 76, w - 32, 18, 2);
+  if (progress && targetDist !== null) { ctx.fillStyle = '#ffd166'; ctx.font = '800 12.5px system-ui'; ctx.fillText(`◆ ${Math.round(targetDist / 10)}m to objective`, x + 16, y + h - 12); }
   if (progress && progress.need > 1) {
-    ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(ctx, x + 18, y + h - 24, w - 90, 10, 5); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(ctx, x + 16, y + h - 38, w - 92, 9, 5); ctx.fill();
     ctx.fillStyle = '#ffd166';
-    roundRect(ctx, x + 18, y + h - 24, (w - 90) * (progress.have / progress.need), 10, 5); ctx.fill();
+    roundRect(ctx, x + 16, y + h - 38, (w - 92) * (progress.have / progress.need), 9, 5); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '700 14px system-ui';
-    ctx.fillText(`${progress.have} / ${progress.need}`, x + w - 58, y + h - 14);
+    ctx.fillText(`${progress.have} / ${progress.need}`, x + w - 54, y + h - 29);
   }
 }
 
@@ -165,8 +162,8 @@ export function drawMap(ctx, state, box, opts = {}) {
 }
 
 export function drawCompass(ctx, w, heading, targetAngle) {
-  const cx = w / 2, y = 30, width = 330;
-  panel(ctx, cx - width / 2, 12, width, 38, 0.66);
+  const cx = w / 2, y = 27, width = 252;
+  panel(ctx, cx - width / 2, 10, width, 34, 0.58);
   const dirs = [['N', -Math.PI / 2], ['NE', -Math.PI / 4], ['E', 0], ['SE', Math.PI / 4], ['S', Math.PI / 2], ['SW', 3 * Math.PI / 4], ['W', Math.PI], ['NW', -3 * Math.PI / 4]];
   ctx.textAlign = 'center';
   for (const [label, ang] of dirs) {
@@ -192,27 +189,27 @@ export function drawCompass(ctx, w, heading, targetAngle) {
 }
 
 export function drawStatus(ctx, w, h, state) {
-  const x = 18, y = h - 92;
-  panel(ctx, x, y, 330, 74, 0.74);
+  const x = 16, y = h - 84;
+  panel(ctx, x, y, 304, 68, 0.72);
   ctx.textAlign = 'left';
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < (state.maxHp || 5); i++) {
     ctx.fillStyle = i < state.hp ? '#ff6b8a' : 'rgba(255,255,255,0.22)';
     ctx.font = '21px system-ui';
     ctx.fillText('♥', x + 16 + i * 27, y + 32);
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(ctx, x + 16, y + 44, 170, 10, 5); ctx.fill();
-  ctx.fillStyle = '#8affc1'; roundRect(ctx, x + 16, y + 44, 170 * clamp(state.stamina, 0, 1), 10, 5); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(ctx, x + 16, y + 38, 170, 9, 5); ctx.fill();
+  ctx.fillStyle = '#8affc1'; roundRect(ctx, x + 16, y + 38, 170 * clamp(state.stamina, 0, 1), 9, 5); ctx.fill();
   ctx.fillStyle = '#d7e6f5'; ctx.font = '600 11px system-ui';
-  ctx.fillText(state.mounted ? '🐴 RIDING — E to dismount' : 'STAMINA · SHIFT to sprint', x + 16, y + 68);
+  ctx.fillText(state.mounted ? '🐴 RIDING — E to dismount' : 'STAMINA · SHIFT to sprint', x + 16, y + 61);
   ctx.fillStyle = '#ffd166'; ctx.font = '800 17px system-ui';
-  ctx.fillText(`✦ ${state.counts.shards}`, x + 212, y + 32);
+  ctx.fillText(`✦ ${state.counts.shards}`, x + 196, y + 30);
   ctx.fillStyle = '#9ad1ff';
-  ctx.fillText(`❀ ${state.counts.herbs}`, x + 262, y + 32);
+  ctx.fillText(`❀ ${state.counts.herbs}`, x + 240, y + 30);
   ctx.fillStyle = '#ffe08a'; ctx.font = '700 13px system-ui';
-  ctx.fillText(`🪙 ${state.coins} gold · ▬ ${state.counts.chests || 0}/${CHESTS.length}`, x + 212, y + 56);
+  ctx.fillText(`🪙 ${state.coins} · ▬ ${state.counts.chests || 0}/${CHESTS.length}`, x + 196, y + 54);
   // controls hint
   ctx.fillStyle = 'rgba(16,26,42,0.62)';
-  const hint = 'WASD move · mouse aim · SPACE / click sword · E talk / mount · M map · wheel zoom';
+  const hint = 'WASD move · E interact · M map';
   ctx.font = '600 13px system-ui';
   const hw = ctx.measureText(hint).width + 28;
   roundRect(ctx, w - hw - 18, h - 48, hw, 32, 16); ctx.fill();
@@ -236,14 +233,15 @@ export function drawBanner(ctx, w, banner) {
   const alpha = clamp(Math.min(banner.t / 0.5, 1), 0, 1);
   ctx.save(); ctx.globalAlpha = clamp(alpha, 0, 1);
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(16,26,42,0.55)';
-  const tw = Math.max(ctx.measureText(banner.title).width, 320);
-  roundRect(ctx, w / 2 - tw / 2 - 40, 92, tw + 80, banner.sub ? 86 : 62, 18); ctx.fill();
-  ctx.fillStyle = '#ffd166'; ctx.font = '700 34px Georgia, serif';
-  ctx.fillText(banner.title, w / 2, 134);
+  ctx.fillStyle = 'rgba(16,26,42,0.42)';
+  ctx.font = '700 23px Georgia, serif';
+  const tw = Math.max(ctx.measureText(banner.title).width, 190);
+  roundRect(ctx, w / 2 - tw / 2 - 26, 56, tw + 52, banner.sub ? 58 : 42, 14); ctx.fill();
+  ctx.fillStyle = '#ffd166';
+  ctx.fillText(banner.title, w / 2, 86);
   if (banner.sub) {
-    ctx.fillStyle = '#eaf3ff'; ctx.font = '500 15px system-ui';
-    ctx.fillText(banner.sub, w / 2, 160);
+    ctx.fillStyle = '#eaf3ff'; ctx.font = '500 12.5px system-ui';
+    ctx.fillText(banner.sub, w / 2, 105);
   }
   ctx.restore();
 }
@@ -293,4 +291,65 @@ export function drawVictory(ctx, w, h, time) {
   ctx.fillText('Emberfall Vale is saved. Keep exploring — the dragon still circles the Roost.', w / 2, h * 0.34 + 44);
   ctx.font = '700 16px system-ui'; ctx.fillStyle = '#ffe9bd';
   ctx.fillText('Press ENTER to keep roaming', w / 2, h * 0.34 + 92 + Math.sin(time * 3) * 3);
+}
+
+/** Fishing timing bar: press E when the marker crosses the green. */
+export function drawFishing(ctx, w, h, fishing) {
+  if (!fishing) return;
+  const bw = 460, x = w / 2 - bw / 2, y = h - 210;
+  panel(ctx, x - 18, y - 46, bw + 36, 96, 0.88);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#9ad1ff'; ctx.font = '800 16px system-ui';
+  ctx.fillText(`🎣 Fishing at ${fishing.name} — press E in the green!`, w / 2, y - 18);
+  ctx.fillStyle = 'rgba(255,255,255,0.16)'; roundRect(ctx, x, y, bw, 22, 11); ctx.fill();
+  ctx.fillStyle = '#69d98c';
+  roundRect(ctx, x + bw * fishing.zone[0], y, bw * (fishing.zone[1] - fishing.zone[0]), 22, 8); ctx.fill();
+  ctx.fillStyle = '#ffd166';
+  roundRect(ctx, x + bw * fishing.pos - 5, y - 6, 10, 34, 5); ctx.fill();
+}
+
+/** Shop panel (B near a stall): number keys buy. */
+export function drawShop(ctx, w, h, state, shop) {
+  if (!state.shopOpen) return;
+  const bw = 480, bh = 300, x = w / 2 - bw / 2, y = h / 2 - bh / 2;
+  ctx.fillStyle = 'rgba(8,14,26,0.55)'; ctx.fillRect(0, 0, w, h);
+  panel(ctx, x, y, bw, bh, 0.95);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffd166'; ctx.font = '700 26px Georgia, serif';
+  ctx.fillText('🛒  Vale Market', x + 26, y + 42);
+  ctx.fillStyle = '#ffe08a'; ctx.font = '800 16px system-ui'; ctx.textAlign = 'right';
+  ctx.fillText(`🪙 ${state.coins} gold`, x + bw - 26, y + 42);
+  ctx.textAlign = 'left';
+  shop.forEach((item, i) => {
+    const iy = y + 66 + i * 52;
+    const owned = item.id !== 'snack' && state.upgrades[item.id];
+    ctx.fillStyle = owned ? 'rgba(105,217,140,0.16)' : 'rgba(255,255,255,0.07)';
+    roundRect(ctx, x + 20, iy, bw - 40, 44, 12); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '800 16px system-ui';
+    ctx.fillText(`${i + 1}. ${item.name}`, x + 36, iy + 20);
+    ctx.fillStyle = '#b9cfe4'; ctx.font = '500 13px system-ui';
+    ctx.fillText(item.desc, x + 36, iy + 38);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = owned ? '#69d98c' : state.coins >= item.price ? '#ffd166' : '#ff8fab';
+    ctx.font = '800 15px system-ui';
+    ctx.fillText(owned ? 'OWNED' : `🪙 ${item.price}`, x + bw - 36, iy + 27);
+    ctx.textAlign = 'left';
+  });
+  ctx.fillStyle = '#9ad1ff'; ctx.font = 'italic 600 13px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText('Press 1–4 to buy · B or Esc to close', w / 2, y + bh - 16);
+}
+
+/** Achievement toast + collection counts strip. */
+export function drawAchievements(ctx, w, state) {
+  if (state.toast && state.toast.t > 0) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(16,26,42,0.9)';
+    const tw = 380;
+    roundRect(ctx, w / 2 - tw / 2, 64, tw, 54, 16); ctx.fill();
+    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffd166'; ctx.font = '800 15px system-ui';
+    ctx.fillText('🏆 Achievement unlocked!', w / 2, 88);
+    ctx.fillStyle = '#fff'; ctx.font = '700 16px Georgia, serif';
+    ctx.fillText(state.toast.text, w / 2, 108);
+  }
 }

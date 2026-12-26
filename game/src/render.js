@@ -119,6 +119,25 @@ export function drawTerrain(ctx, view, time) {
   for (let i = -4; i <= 4; i++) ctx.fillRect(i * 19 - 7, -28, 14, 56);
   ctx.fillStyle = '#6e4c28'; ctx.fillRect(-86, -36, 172, 9); ctx.fillRect(-86, 27, 172, 9);
   ctx.restore();
+  // crop fields east of the village: striped furrows in gold and green
+  for (const [fx, fy, fw, fh, c1, c2] of [[900, 1240, 260, 150, '#d9b95e', '#c4a34a'], [380, 820, 200, 130, '#7fae56', '#6d9c48'], [2050, 1080, 240, 140, '#d9b95e', '#bfa04e']]) {
+    if (fx + fw < view.x || fx > view.x + view.w || fy + fh < view.y || fy > view.y + view.h) continue;
+    ctx.save(); roundRect(ctx, fx, fy, fw, fh, 18); ctx.clip();
+    for (let i = 0; i < fw / 22; i++) { ctx.fillStyle = i % 2 ? c1 : c2; ctx.fillRect(fx + i * 22, fy, 22, fh); }
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    for (let i = 0; i < 40; i++) ctx.fillRect(fx + (i * 67) % fw, fy + (i * 41) % fh, 3, 9);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(110,76,40,0.55)'; ctx.lineWidth = 3; roundRect(ctx, fx, fy, fw, fh, 18); ctx.stroke();
+  }
+  // stone circles and standing stones near the shrine and roost
+  for (const [cx, cy] of [[2050, 620], [2240, 440]]) {
+    if (cx < view.x - 160 || cx > view.x + view.w + 160 || cy < view.y - 160 || cy > view.y + view.h + 160) continue;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU, sx = cx + Math.cos(a) * 64, sy = cy + Math.sin(a) * 30;
+      ctx.fillStyle = '#7c8499'; roundRect(ctx, sx - 8, sy - 34, 16, 36, 5); ctx.fill();
+      ctx.fillStyle = '#9aa3b8'; ctx.fillRect(sx - 8, sy - 34, 6, 36);
+    }
+  }
   // flowers and grass tufts
   for (const f of FLOWERS) {
     if (f.x < view.x || f.x > view.x + view.w || f.y < view.y || f.y > view.y + view.h) continue;
@@ -142,7 +161,7 @@ function shadow(ctx, x, y, rx, ry) {
 
 export function drawTree(ctx, t, time) {
   const sway = Math.sin(time * 1.1 + t.phase) * 2.2 * t.s;
-  shadow(ctx, t.x + 8 * t.s, t.y + 4, 26 * t.s, 9 * t.s);
+  ctx.fillStyle='rgba(28,48,28,0.20)'; ctx.beginPath(); ctx.ellipse(t.x+30*t.s,t.y+10*t.s,42*t.s,11*t.s,0.32,0,TAU); ctx.fill(); shadow(ctx, t.x + 8 * t.s, t.y + 4, 26 * t.s, 9 * t.s);
   ctx.fillStyle = '#6e4c28';
   ctx.fillRect(t.x - 4 * t.s, t.y - 26 * t.s, 8 * t.s, 28 * t.s);
   if (t.pine) {
@@ -234,18 +253,29 @@ export function drawLandmark(ctx, lm, state, time) {
   const { x, y } = lm;
   if (lm.id === 'windmill') {
     shadow(ctx, x + 12, y + 60, 62, 16);
+    ctx.fillStyle = 'rgba(28,48,28,0.20)'; ctx.beginPath(); ctx.ellipse(x+58,y+68,86,17,0.28,0,TAU); ctx.fill();
     ctx.fillStyle = '#efe3cc';
     ctx.beginPath(); ctx.moveTo(x - 34, y + 58); ctx.lineTo(x - 18, y - 92); ctx.lineTo(x + 18, y - 92); ctx.lineTo(x + 34, y + 58); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d9c39c'; ctx.beginPath(); ctx.moveTo(x + 2, y - 92); ctx.lineTo(x + 18, y - 92); ctx.lineTo(x + 34, y + 58); ctx.lineTo(x + 8, y + 58); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(140,105,65,0.45)'; ctx.lineWidth = 2;
+    for (const yy of [-46, -4, 36]) { ctx.beginPath(); ctx.moveTo(x - 27 + (yy + 46) * 0.08, y + yy); ctx.lineTo(x + 27 - (yy + 46) * 0.08, y + yy); ctx.stroke(); }
+    ctx.fillStyle = '#b8a888'; ctx.beginPath(); ctx.ellipse(x, y + 60, 52, 13, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#8f8268'; ctx.beginPath(); ctx.ellipse(x, y + 57, 52, 11, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = '#c65d3b';
     ctx.beginPath(); ctx.moveTo(x - 26, y - 90); ctx.lineTo(x, y - 128); ctx.lineTo(x + 26, y - 90); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#9c452c'; ctx.beginPath(); ctx.moveTo(x, y - 128); ctx.lineTo(x + 26, y - 90); ctx.lineTo(x + 3, y - 90); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,220,170,0.55)'; ctx.beginPath(); ctx.moveTo(x - 26, y - 90); ctx.lineTo(x, y - 128); ctx.lineTo(x - 4, y - 90); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#7a4a2a'; roundRect(ctx, x - 11, y + 16, 22, 42, 9); ctx.fill();
-    ctx.fillStyle = '#ffd166'; ctx.fillRect(x - 8, y - 58, 16, 16);
+    const wg=ctx.createRadialGradient(x,y-50,2,x,y-50,42); wg.addColorStop(0,'rgba(255,205,90,0.75)'); wg.addColorStop(1,'rgba(255,180,60,0)'); ctx.fillStyle=wg; ctx.beginPath(); ctx.arc(x,y-50,42,0,TAU); ctx.fill(); ctx.fillStyle = '#ffd166'; ctx.fillRect(x - 8, y - 58, 16, 16); ctx.strokeStyle='#7a4a2a'; ctx.lineWidth=2; ctx.strokeRect(x-8,y-58,16,16);
     ctx.save(); ctx.translate(x, y - 96); ctx.rotate(time * 0.55);
     for (let i = 0; i < 4; i++) {
       ctx.rotate(Math.PI / 2);
       ctx.fillStyle = '#f7efdc'; ctx.beginPath();
       ctx.moveTo(0, 0); ctx.lineTo(13, -16); ctx.lineTo(17, -86); ctx.lineTo(3, -86); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#a87c48'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.strokeStyle = 'rgba(140,100,55,0.65)'; ctx.lineWidth = 2;
+      for (const yy of [-34, -56, -76]) { ctx.beginPath(); ctx.moveTo(5, yy); ctx.lineTo(16, yy); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(190,150,95,0.35)'; ctx.beginPath(); ctx.moveTo(9, -14); ctx.lineTo(17, -86); ctx.lineTo(10, -86); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
     ctx.fillStyle = '#6e4c28'; ctx.beginPath(); ctx.arc(x, y - 96, 9, 0, TAU); ctx.fill();
@@ -467,7 +497,7 @@ export function drawPerson(ctx, x, y, opts) {
 
 export function drawHorse(ctx, x, y, face, gallop, time) {
   ctx.save(); ctx.translate(x, y); ctx.scale(face, 1);
-  shadow(ctx, 4, 8, 52, 13);
+  ctx.fillStyle='rgba(28,48,28,0.24)'; ctx.beginPath(); ctx.ellipse(26,13,66,14,0.24,0,TAU); ctx.fill(); shadow(ctx, 4, 8, 54, 13);
   const bob = Math.abs(Math.sin(gallop)) * 5;
   ctx.translate(0, -bob);
   ctx.strokeStyle = '#8a5a34'; ctx.lineWidth = 9; ctx.lineCap = 'round';
@@ -481,7 +511,7 @@ export function drawHorse(ctx, x, y, face, gallop, time) {
   ctx.beginPath(); ctx.moveTo(-52, -58); ctx.quadraticCurveTo(-78, -44 + Math.sin(time * 6) * 5, -72, -12); ctx.stroke();
   // body
   ctx.fillStyle = '#a8703e';
-  ctx.beginPath(); ctx.ellipse(0, -52, 56, 27, -0.04, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, -52, 56, 27, -0.04, 0, TAU); ctx.fill(); ctx.strokeStyle='rgba(74,44,22,0.55)'; ctx.lineWidth=3; ctx.stroke();
   ctx.fillStyle = '#c0844c';
   ctx.beginPath(); ctx.ellipse(-4, -60, 46, 19, -0.04, 0, TAU); ctx.fill();
   // neck and head
@@ -592,8 +622,9 @@ export function drawChest(ctx, chest, time) {
   ctx.restore();
 }
 
-export function drawNpc(ctx, npc, time) {
+export function drawNpc(ctx, npc, time, showName = true) {
   drawPerson(ctx, npc.x, npc.y, { color: npc.color, scarf: '#ffffff', face: 1, walk: time * 0.001 + npc.x, hat: false, scale: 0.96 });
+  if (!showName) return;
   ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'center';
   const w = ctx.measureText(npc.name).width + 16;
   ctx.fillStyle = 'rgba(18,28,44,0.72)'; roundRect(ctx, npc.x - w / 2, npc.y - 104, w, 21, 10); ctx.fill();
@@ -609,4 +640,130 @@ export function landmarkLabel(ctx, lm) {
   const y = lm.id === 'castle' ? lm.y - 268 : lm.id === 'lighthouse' ? lm.y - 186 : lm.y - 158;
   ctx.fillStyle = 'rgba(18,28,44,0.62)'; roundRect(ctx, lm.x - w / 2, y - 20, w, 28, 14); ctx.fill();
   ctx.fillStyle = lm.color; ctx.fillText(label, lm.x, y);
+}
+
+/** Berry bush: layered leaves, red berries when ripe. */
+export function drawBush(ctx, b, time) {
+  shadow(ctx, b.x + 5, b.y + 5, 30, 10);
+  const sway = Math.sin(time * 1.4 + b.id * 2.1) * 1.6;
+  for (const [dx, dy, r, l] of [[-18, -14, 20, 30], [18, -14, 20, 33], [0, -26, 24, 38], [0, -10, 22, 27]]) {
+    ctx.fillStyle = `hsl(118 44% ${l}%)`;
+    ctx.beginPath(); ctx.arc(b.x + dx + sway, b.y + dy, r, 0, TAU); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,240,170,0.35)';
+  ctx.beginPath(); ctx.arc(b.x - 8 + sway, b.y - 34, 10, 0, TAU); ctx.fill();
+  for (let i = 0; i < b.berries * 3; i++) {
+    const a = i * 2.4 + b.id, r = 12 + (i % 3) * 7;
+    ctx.fillStyle = '#e6395c';
+    ctx.beginPath(); ctx.arc(b.x + Math.cos(a) * r + sway, b.y - 18 + Math.sin(a) * r * 0.6, 3.6, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.beginPath(); ctx.arc(b.x + Math.cos(a) * r - 1 + sway, b.y - 19 + Math.sin(a) * r * 0.6, 1.2, 0, TAU); ctx.fill();
+  }
+}
+
+/** Fishing spot: expanding ripple rings and a leaping fish silhouette. */
+export function drawFishSpot(ctx, s, time) {
+  for (let i = 0; i < 3; i++) {
+    const phase = (time * 0.4 + i / 3 + s.x * 0.001) % 1;
+    ctx.strokeStyle = `rgba(255,255,255,${0.65 * (1 - phase)})`; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.ellipse(s.x, s.y, 10 + phase * 46, 4 + phase * 18, 0, 0, TAU); ctx.stroke();
+  }
+  const leap = Math.max(0, Math.sin(time * 1.1 + s.x));
+  if (leap > 0.86) {
+    ctx.save(); ctx.translate(s.x, s.y - (leap - 0.86) * 260); ctx.rotate(-0.6);
+    ctx.fillStyle = 'rgba(220,245,255,0.95)';
+    ctx.beginPath(); ctx.ellipse(0, 0, 15, 6, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(-22, -7); ctx.lineTo(-22, 7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.font = '700 13px system-ui'; ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(16,26,42,0.66)';
+  const w = ctx.measureText('🎣 ' + s.name).width + 16;
+  roundRect(ctx, s.x - w / 2, s.y + 18, w, 22, 11); ctx.fill();
+  ctx.fillStyle = '#dff4ff'; ctx.fillText('🎣 ' + s.name, s.x, s.y + 33);
+}
+
+/** Market stall: striped awning, crates and goods. */
+export function drawStall(ctx, s, time) {
+  shadow(ctx, s.x + 8, s.y + 26, 58, 14);
+  ctx.fillStyle = '#8a6238'; ctx.fillRect(s.x - 46, s.y - 6, 92, 34);
+  ctx.fillStyle = '#a87c48'; ctx.fillRect(s.x - 46, s.y - 6, 92, 8);
+  for (const dx of [-40, 40]) { ctx.fillStyle = '#6e4c28'; ctx.fillRect(s.x + dx - 3, s.y - 58, 6, 56); }
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 ? '#fff6e6' : s.color;
+    ctx.beginPath();
+    ctx.moveTo(s.x - 56 + i * 19, s.y - 44); ctx.lineTo(s.x - 47 + i * 19, s.y - 66);
+    ctx.lineTo(s.x - 28 + i * 19, s.y - 66); ctx.lineTo(s.x - 37 + i * 19, s.y - 44);
+    ctx.closePath(); ctx.fill();
+  }
+  const goods = ['#ff8fab', '#ffd166', '#8affc1', '#ff6b6b', '#c9b8ff'];
+  goods.forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.beginPath(); ctx.arc(s.x - 34 + i * 17, s.y - 14 + Math.sin(time * 2 + i) * 1.2, 7, 0, TAU); ctx.fill();
+  });
+  ctx.font = '700 13px system-ui'; ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(16,26,42,0.7)';
+  const w = ctx.measureText(s.name + ' · B shop').width + 16;
+  roundRect(ctx, s.x - w / 2, s.y + 32, w, 22, 11); ctx.fill();
+  ctx.fillStyle = '#ffe9bd'; ctx.fillText(s.name + ' · B shop', s.x, s.y + 47);
+}
+
+/** Lamp post with warm halo. */
+export function drawLamp(ctx, l, time) {
+  shadow(ctx, l.x + 4, l.y + 3, 14, 5);
+  ctx.strokeStyle = '#4a3b2c'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(l.x, l.y - 52); ctx.stroke();
+  const flick = 0.85 + Math.sin(time * 7 + l.x) * 0.15;
+  const glow = ctx.createRadialGradient(l.x, l.y - 58, 2, l.x, l.y - 58, 52);
+  glow.addColorStop(0, `rgba(255,214,110,${0.75 * flick})`); glow.addColorStop(1, 'rgba(255,180,60,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(l.x, l.y - 58, 52, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffd166'; roundRect(ctx, l.x - 8, l.y - 68, 16, 20, 5); ctx.fill();
+  ctx.strokeStyle = '#4a3b2c'; ctx.lineWidth = 2.4; ctx.stroke();
+}
+
+/** Wolf: grey pack hunter with ears, tail and glowing eyes. */
+export function drawWolf(ctx, w, time) {
+  const run = Math.sin(time * 11 + w.phase) * 5;
+  shadow(ctx, w.x + 5, w.y + 6, 34, 10);
+  ctx.save(); ctx.translate(w.x, w.y); ctx.scale(w.face, 1);
+  if (w.hurt > 0) ctx.globalAlpha = 0.65;
+  ctx.strokeStyle = '#5a6274'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  for (const [lx, ph] of [[-20, 0], [-10, 3.1], [16, 3.1], [26, 0]]) {
+    ctx.beginPath(); ctx.moveTo(lx, -16); ctx.lineTo(lx + Math.sin(time * 11 + w.phase + ph) * 7, 2); ctx.stroke();
+  }
+  ctx.strokeStyle = '#78839a'; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(-30, -30); ctx.quadraticCurveTo(-48, -38 + run * 0.4, -52, -22); ctx.stroke();
+  const body = ctx.createLinearGradient(0, -48, 0, -12);
+  body.addColorStop(0, '#8b96ad'); body.addColorStop(1, '#5f6a82');
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.ellipse(0, -30, 36, 17, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#aab4c8';
+  ctx.beginPath(); ctx.ellipse(2, -22, 26, 9, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#78839a';
+  ctx.beginPath(); ctx.arc(38, -42, 15, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(48, -38); ctx.lineTo(64, -32); ctx.lineTo(48, -28); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#3c4356'; ctx.beginPath(); ctx.arc(63, -32, 3.4, 0, TAU); ctx.fill();
+  for (const ex of [30, 42]) {
+    ctx.fillStyle = '#5a6274';
+    ctx.beginPath(); ctx.moveTo(ex - 5, -52); ctx.lineTo(ex, -66); ctx.lineTo(ex + 6, -52); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(43, -44, 3, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(44, -44, 1.4, 0, TAU); ctx.fill();
+  ctx.restore();
+  if (w.hp < 5) {
+    ctx.fillStyle = 'rgba(16,26,42,0.7)'; roundRect(ctx, w.x - 24, w.y - 84, 48, 8, 4); ctx.fill();
+    ctx.fillStyle = '#ff6b8a'; roundRect(ctx, w.x - 22, w.y - 82, 44 * (w.hp / 5), 4, 2); ctx.fill();
+  }
+}
+
+/** Drifting cloud shadows + god-ray shimmer over the whole view. */
+export function drawCloudShadows(ctx, view, time) {
+  for (let i = 0; i < 7; i++) {
+    const x = view.x + ((i * 487 + time * 26) % (view.w + 520)) - 260;
+    const y = view.y + ((i * 293) % Math.max(1, view.h));
+    const g = ctx.createRadialGradient(x, y, 10, x, y, 190);
+    g.addColorStop(0, 'rgba(40,60,80,0.13)'); g.addColorStop(1, 'rgba(40,60,80,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(x, y, 210, 86, 0.3, 0, TAU); ctx.fill();
+  }
 }

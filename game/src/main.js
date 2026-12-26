@@ -1,12 +1,12 @@
 // Emberfall Vale — game loop, movement, combat, quests and camera.
 // Explore on foot or by horse, follow the gold route, relight the five beacons.
-import { WORLD, HOUSES, TREES, ROCKS, LANDMARKS, NPCS, SHARDS, HERBS, CHESTS, REGION_NAMES, makeSlimes } from './world.js';
+import { WORLD, HOUSES, TREES, ROCKS, LANDMARKS, NPCS, SHARDS, HERBS, CHESTS, REGION_NAMES, makeSlimes, FISH_SPOTS, FISH, BUSHES, STALLS, SHOP, makeWolves, ACHIEVEMENTS, LAMPS } from './world.js';
 import { QUESTS, questProgress } from './quests.js';
 import {
   drawTerrain, drawTree, drawHouse, drawLandmark, drawRock, drawPerson, drawHorse,
-  drawSlime, drawCollectible, drawNpc, drawChest, landmarkLabel, clamp, lerp, roundRect,
+  drawSlime, drawCollectible, drawNpc, drawChest, drawBush, drawFishSpot, drawStall, drawLamp, drawWolf, drawCloudShadows, landmarkLabel, clamp, lerp, roundRect,
 } from './render.js';
-import { drawQuestPanel, drawMap, drawCompass, drawStatus, drawBanner, drawDialogue, drawTitle, drawVictory, drawInteractHint } from './hud.js';
+import { drawQuestPanel, drawMap, drawCompass, drawStatus, drawBanner, drawDialogue, drawTitle, drawVictory, drawInteractHint, drawFishing, drawShop, drawAchievements } from './hud.js';
 import { ensureAudio, sfx, updateMelody, toggleMute } from './audio.js';
 import { stageShot } from './shots.js';
 
@@ -30,9 +30,10 @@ export function freshState() {
     player: { x: 620, y: 1120, vx: 0, vy: 0, face: 1, walk: 0, moving: false },
     horse: { x: 700, y: 1170, face: -1, gallop: 0 },
     mounted: false,
-    hp: 5, stamina: 1, coins: 12, hurtCd: 0, swing: 0, swingCd: 0,
+    hp: 5, maxHp: 5, stamina: 1, coins: 12, hurtCd: 0, swing: 0, swingCd: 0,
     quest: 0,
-    counts: { shards: 0, herbs: 0, beaconWindmill: 0, shrine: 0, beaconCastle: 0, chests: 0 },
+    counts: { shards: 0, herbs: 0, beaconWindmill: 0, shrine: 0, beaconCastle: 0, chests: 0, fish: 0, berries: 0, wolves: 0 },
+    wolves: makeWolves(), upgrades: {}, achievements: {}, fishing: null, shopOpen: false, toast: null,
     slimes: makeSlimes(),
     particles: [], floaters: [], birds: [],
     banner: { title: '', sub: '', t: 0 },
@@ -53,6 +54,14 @@ if (shotName) stageShot(shotName, state, SHARDS, HERBS);
 function announce(text) { statusEl.textContent = text; }
 function banner(title, sub = '', seconds = 3.4) { state.banner = { title, sub, t: seconds }; announce(`${title}. ${sub}`); }
 function floater(x, y, text, color = '#ffd166') { state.floaters.push({ x, y, text, color, t: 1.6 }); }
+function unlock(id) {
+  if (state.achievements[id]) return;
+  state.achievements[id] = true;
+  const a = ACHIEVEMENTS.find((x) => x.id === id);
+  state.toast = { text: `${a.name} — ${a.desc}`, t: 3.6 };
+  sfx.quest();
+  announce(`Achievement unlocked: ${a.name}. ${a.desc}.`);
+}
 function burst(x, y, color, n = 22, speed = 130) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = speed * (0.35 + Math.random());
@@ -89,17 +98,50 @@ function nearestChest() {
 
 function interact() {
   const p = state.player;
+  if (state.fishing) { // strike!
+    const f = state.fishing; state.fishing = null;
+    if (f.pos >= f.zone[0] && f.pos <= f.zone[1]) {
+      const fish = FISH[Math.floor(Math.random() * FISH.length)];
+      const gold = 6 + Math.floor(Math.random() * 10);
+      state.counts.fish += 1; state.coins += gold;
+      sfx.pickup(); burst(p.x, p.y - 50, '#9ad1ff', 30, 170);
+      floater(p.x, p.y - 104, `🎣 ${fish}! +${gold} gold`, '#9ad1ff');
+      announce(`Caught a ${fish}. Plus ${gold} gold. ${state.counts.fish} fish caught.`);
+      unlock('firstFish'); if (state.counts.fish >= 5) unlock('angler');
+      if (state.coins >= 100) unlock('rich');
+    } else { floater(p.x, p.y - 104, 'It slipped away…', '#eaf3ff'); announce('The fish slipped away.'); }
+    return;
+  }
+  const spot = FISH_SPOTS.find((f) => Math.hypot(f.x - p.x, f.y - p.y) < 120);
+  if (spot && !state.mounted) {
+    const z = 0.25 + Math.random() * 0.5;
+    state.fishing = { name: spot.name, pos: 0, dir: 1, speed: 0.85 + Math.random() * 0.4, zone: [z, z + 0.17] };
+    announce(`Fishing at ${spot.name}. Press E when the marker is in the green.`);
+    return;
+  }
+  const bush = BUSHES.find((b) => b.berries > 0 && Math.hypot(b.x - p.x, b.y - p.y) < 78);
+  if (bush && !state.mounted) {
+    bush.berries -= 1; bush.regrow = 50;
+    state.counts.berries += 1; state.coins += 3;
+    if (state.hp < state.maxHp && state.counts.berries % 3 === 0) state.hp += 1;
+    sfx.pickup(); burst(bush.x, bush.y - 30, '#ff8fab', 16, 110);
+    floater(bush.x, bush.y - 70, `🫐 Berry ${state.counts.berries} · +3 gold`, '#ffb7cd');
+    announce(`Gathered a berry. ${state.counts.berries} berries gathered.`);
+    if (state.counts.berries >= 10) unlock('forager');
+    return;
+  }
   // treasure chests first: they are the reason you walked off the road
   const chest = nearestChest();
   if (chest) {
     chest.opened = true;
     state.counts.chests += 1;
     state.coins += chest.gold;
-    const healed = state.hp < 5;
-    state.hp = Math.min(5, state.hp + 1);
+    const healed = state.hp < state.maxHp;
+    state.hp = Math.min(state.maxHp, state.hp + 1);
     sfx.quest();
     burst(chest.x, chest.y - 40, '#ffd166', 40, 200);
     floater(chest.x, chest.y - 92, `▬ +${chest.gold} gold${healed ? ' · +1 ♥' : ''}  (${state.counts.chests}/${CHESTS.length})`, '#ffe08a');
+    if (state.counts.chests >= 3) unlock('chests');
     announce(`Treasure chest opened. Plus ${chest.gold} gold. ${state.counts.chests} of ${CHESTS.length} chests found.`);
     return;
   }
@@ -134,19 +176,23 @@ function swingSword() {
   sfx.sword();
   const p = state.player;
   const aim = Math.atan2(mouseWorld().y - (p.y - 40), mouseWorld().x - p.x);
-  for (const s of state.slimes) {
+  const dmg = state.upgrades.sword ? 2 : 1;
+  for (const s of [...state.slimes, ...state.wolves]) {
     if (!s.alive) continue;
     const d = Math.hypot(s.x - p.x, s.y - p.y);
     const ang = Math.atan2(s.y - (p.y - 30), s.x - p.x);
     let diff = Math.abs(ang - aim); if (diff > Math.PI) diff = Math.PI * 2 - diff;
     if (d < 118 && diff < 1.25) {
-      s.hp -= 1; s.hurt = 0.25; s.vx = Math.cos(ang) * 260; s.vy = Math.sin(ang) * 260;
+      s.hp -= dmg; s.hurt = 0.25; s.vx = Math.cos(ang) * 260; s.vy = Math.sin(ang) * 260;
       sfx.hit(); burst(s.x, s.y - 22, '#8affc1', 12, 110);
       if (s.hp <= 0) {
-        s.alive = false; state.coins += 6;
-        floater(s.x, s.y - 60, '+6 gold', '#ffe08a');
-        burst(s.x, s.y - 20, '#69d98c', 30, 170);
-        setTimeout(() => { s.alive = true; s.hp = 3; s.x = s.homeX; s.y = s.homeY; }, 45000);
+        const isWolf = state.wolves.includes(s);
+        s.alive = false; state.coins += isWolf ? 18 : 6;
+        floater(s.x, s.y - 60, `+${isWolf ? 18 : 6} gold`, '#ffe08a');
+        burst(s.x, s.y - 20, isWolf ? '#aab4c8' : '#69d98c', 30, 170);
+        if (isWolf) { state.counts.wolves += 1; unlock('wolfbane'); announce('Wolf defeated. Plus 18 gold.'); }
+        if (state.coins >= 100) unlock('rich');
+        setTimeout(() => { s.alive = true; s.hp = isWolf ? 5 : 3; s.x = s.homeX; s.y = s.homeY; }, 45000);
       }
     }
   }
@@ -179,7 +225,7 @@ function update(dt) {
   } else if (dx || dy) state.moveTarget = null;
   const len = Math.hypot(dx, dy) || 1;
   const sprinting = (keys.has('shift')) && state.stamina > 0.02 && (dx || dy);
-  const base = state.mounted ? 335 : 218;
+  const base = (state.mounted ? 335 : 218) * (state.upgrades.boots && !state.mounted ? 1.18 : 1);
   const speed = base * (sprinting ? 1.55 : 1);
   state.stamina = clamp(state.stamina + (sprinting ? -dt * 0.32 : dt * 0.22), 0, 1);
   p.moving = !!(dx || dy);
@@ -252,7 +298,8 @@ function update(dt) {
     }
   }
   // slimes
-  for (const s of state.slimes) {
+  const dmg = state.upgrades.sword ? 2 : 1;
+  for (const s of [...state.slimes, ...state.wolves]) {
     if (!s.alive) continue;
     s.hurt = Math.max(0, s.hurt - dt);
     const d = Math.hypot(p.x - s.x, p.y - s.y);
@@ -269,11 +316,52 @@ function update(dt) {
       burst(p.x, p.y - 44, '#ff6b8a', 18, 150);
       floater(p.x, p.y - 104, 'Ouch! −1 ♥', '#ff8fab');
       if (state.hp <= 0) {
-        state.hp = 5; p.x = 620; p.y = 1120; p.vx = 0; p.vy = 0;
+        state.hp = state.maxHp; p.x = 620; p.y = 1120; p.vx = 0; p.vy = 0;
         state.mounted = false; state.moveTarget = null; state.dialogue = null;
         state.horse.x = 700; state.horse.y = 1170; state.horse.face = -1;
         state.cam.x = p.x; state.cam.y = p.y;
         banner('You wake in Ember Village', 'Mira patched you up. The route still glows gold.', 3.6);
+      }
+    }
+  }
+  if (state.fishing) {
+    const f = state.fishing;
+    f.pos += f.dir * f.speed * dt;
+    if (f.pos > 1) { f.pos = 1; f.dir = -1; }
+    if (f.pos < 0) { f.pos = 0; f.dir = 1; }
+    if (p.moving) state.fishing = null; // walking away reels in
+  }
+  if (state.toast && state.toast.t > 0) state.toast.t -= dt;
+  for (const b of BUSHES) {
+    if (b.berries < 3) { b.regrow -= dt; if (b.regrow <= 0) { b.berries += 1; b.regrow = 50; } }
+  }
+  // wolves hunt in the open: faster than slimes, circle before lunging
+  for (const w of state.wolves) {
+    if (!w.alive) continue;
+    w.hurt = Math.max(0, w.hurt - dt);
+    const d = Math.hypot(p.x - w.x, p.y - w.y);
+    let mx = 0, my = 0;
+    if (d < 380 && d > 46) {
+      const sp = d < 170 ? 168 : 128;
+      mx = ((p.x - w.x) / d) * sp; my = ((p.y - w.y) / d) * sp;
+      if (d < 150) { mx += (-(p.y - w.y) / d) * 60; my += ((p.x - w.x) / d) * 60; } // strafe
+      w.face = p.x >= w.x ? 1 : -1;
+    } else if (d >= 380) {
+      const hd = Math.hypot(w.homeX - w.x, w.homeY - w.y);
+      if (hd > 40) { mx = ((w.homeX - w.x) / hd) * 60; my = ((w.homeY - w.y) / hd) * 60; w.face = mx >= 0 ? 1 : -1; }
+    }
+    w.x += (mx + w.vx) * dt; w.y += (my + w.vy) * dt;
+    w.vx *= Math.pow(0.0018, dt); w.vy *= Math.pow(0.0018, dt);
+    if (d < 50 && state.hurtCd <= 0 && !state.mounted) {
+      state.hp -= 1; state.hurtCd = 1.2; sfx.hurt();
+      burst(p.x, p.y - 44, '#ff6b8a', 18, 150);
+      floater(p.x, p.y - 104, 'Wolf bite! −1 ♥', '#ff8fab');
+      if (state.hp <= 0) {
+        state.hp = state.maxHp; p.x = 620; p.y = 1120; p.vx = 0; p.vy = 0;
+        state.mounted = false; state.moveTarget = null; state.dialogue = null; state.fishing = null;
+        state.horse.x = 700; state.horse.y = 1170; state.horse.face = -1;
+        state.cam.x = p.x; state.cam.y = p.y;
+        banner('You wake in Ember Village', 'Mira patched you up. Wolves fear a lit beacon road.', 3.6);
       }
     }
   }
@@ -324,19 +412,22 @@ function drawRouteGuide(target) {
   const d = Math.hypot(target.x - p.x, target.y - p.y);
   if (d < 130) return;
   ctx.save();
-  ctx.strokeStyle = 'rgba(255,209,102,0.85)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-  ctx.setLineDash([3, 26]); ctx.lineDashOffset = -state.time * 64;
+  ctx.strokeStyle = 'rgba(255,190,70,0.28)'; ctx.lineWidth = 15; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(p.x, p.y - 8);
-  ctx.quadraticCurveTo((p.x + target.x) / 2, Math.min(p.y, target.y) - 70, target.x, target.y - 8);
+  ctx.quadraticCurveTo((p.x + target.x) / 2, Math.min(p.y, target.y) - 46, target.x, target.y - 8); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,214,110,0.98)'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+  ctx.setLineDash([1, 19]); ctx.lineDashOffset = -state.time * 72;
+  ctx.beginPath(); ctx.moveTo(p.x, p.y - 8);
+  ctx.quadraticCurveTo((p.x + target.x) / 2, Math.min(p.y, target.y) - 46, target.x, target.y - 8);
   ctx.stroke(); ctx.setLineDash([]);
   // beacon of light at the objective
   const pulse = 1 + Math.sin(state.time * 3.6) * 0.16;
-  const beam = ctx.createLinearGradient(0, target.y - 330, 0, target.y);
-  beam.addColorStop(0, 'rgba(255,215,110,0)'); beam.addColorStop(1, 'rgba(255,215,110,0.55)');
+  const beam = ctx.createLinearGradient(0, target.y - 360, 0, target.y);
+  beam.addColorStop(0, 'rgba(255,215,110,0)'); beam.addColorStop(1, 'rgba(255,215,110,0.78)');
   ctx.fillStyle = beam;
   ctx.beginPath();
-  ctx.moveTo(target.x - 17 * pulse, target.y); ctx.lineTo(target.x - 7, target.y - 330);
-  ctx.lineTo(target.x + 7, target.y - 330); ctx.lineTo(target.x + 17 * pulse, target.y);
+  ctx.moveTo(target.x - 26 * pulse, target.y); ctx.lineTo(target.x - 10, target.y - 360);
+  ctx.lineTo(target.x + 10, target.y - 360); ctx.lineTo(target.x + 26 * pulse, target.y);
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.ellipse(target.x, target.y, 44 * pulse, 15 * pulse, 0, 0, Math.PI * 2); ctx.stroke();
@@ -361,6 +452,7 @@ function draw() {
   ctx.save();
   ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-state.cam.x, -state.cam.y);
   drawTerrain(ctx, view, state.time);
+  drawCloudShadows(ctx, view, state.time);
   const target = questTarget();
   drawRouteGuide(target);
 
@@ -370,12 +462,17 @@ function draw() {
   for (const t of TREES) if (inView(t.x, t.y)) drawables.push({ y: t.y, fn: () => drawTree(ctx, t, state.time) });
   for (const r of ROCKS) if (inView(r.x, r.y, 90)) drawables.push({ y: r.y, fn: () => drawRock(ctx, r) });
   for (const h of HOUSES) if (inView(h.x, h.y)) drawables.push({ y: h.y + h.h / 2, fn: () => drawHouse(ctx, h, state.time) });
-  for (const lm of LANDMARKS) if (inView(lm.x, lm.y, 560)) drawables.push({ y: lm.y + 60, fn: () => { drawLandmark(ctx, lm, state, state.time); landmarkLabel(ctx, lm); } });
-  for (const npc of NPCS) if (inView(npc.x, npc.y)) drawables.push({ y: npc.y, fn: () => drawNpc(ctx, npc, state.time) });
+  for (const lm of LANDMARKS) if (inView(lm.x, lm.y, 560)) drawables.push({ y: lm.y + 60, fn: () => { drawLandmark(ctx, lm, state, state.time); if (Math.hypot(lm.x - state.player.x, lm.y - state.player.y) < 620) landmarkLabel(ctx, lm); } });
+  for (const npc of NPCS) if (inView(npc.x, npc.y)) drawables.push({ y: npc.y, fn: () => drawNpc(ctx, npc, state.time, Math.hypot(npc.x - state.player.x, npc.y - state.player.y) < 340) });
   for (const s of SHARDS) if (!s.taken && inView(s.x, s.y)) drawables.push({ y: s.y, fn: () => drawCollectible(ctx, s.x, s.y, 'shard', state.time, s.id * 1.3) });
   for (const s of HERBS) if (!s.taken && inView(s.x, s.y)) drawables.push({ y: s.y, fn: () => drawCollectible(ctx, s.x, s.y, 'herb', state.time, s.id * 1.7) });
   for (const s of state.slimes) if (s.alive && inView(s.x, s.y)) drawables.push({ y: s.y, fn: () => drawSlime(ctx, s, state.time) });
   for (const c of CHESTS) if (inView(c.x, c.y)) drawables.push({ y: c.y, fn: () => drawChest(ctx, c, state.time) });
+  for (const b of BUSHES) if (inView(b.x, b.y)) drawables.push({ y: b.y, fn: () => drawBush(ctx, b, state.time) });
+  for (const f of FISH_SPOTS) if (inView(f.x, f.y)) drawables.push({ y: f.y - 4, fn: () => drawFishSpot(ctx, f, state.time) });
+  for (const st of STALLS) if (inView(st.x, st.y)) drawables.push({ y: st.y + 20, fn: () => drawStall(ctx, st, state.time) });
+  for (const l of LAMPS) if (inView(l.x, l.y)) drawables.push({ y: l.y, fn: () => drawLamp(ctx, l, state.time) });
+  for (const w of state.wolves) if (w.alive && inView(w.x, w.y)) drawables.push({ y: w.y, fn: () => drawWolf(ctx, w, state.time) });
   if (!state.mounted) drawables.push({ y: state.horse.y, fn: () => drawHorse(ctx, state.horse.x, state.horse.y, state.horse.face, state.horse.gallop, state.time) });
   drawables.push({
     y: state.player.y + 2,
@@ -455,13 +552,13 @@ function draw() {
   // sky tint and vignette
   ctx.fillStyle = skyTint(); ctx.fillRect(0, 0, W, H);
   const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.78);
-  vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(10,16,30,0.34)');
+  vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(10,16,30,0.44)');
   ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
 
   if (state.mode === 'title') { titleButton = drawTitle(ctx, W, H, state.time); return; }
   const progress = questProgress(state);
-  drawQuestPanel(ctx, state, progress);
-  const mapW = state.mapOpen ? Math.min(800, W - 220) : 252;
+  drawQuestPanel(ctx, state, progress, target ? Math.hypot(target.x - state.player.x, target.y - state.player.y) : null);
+  const mapW = state.mapOpen ? Math.min(800, W - 220) : 202;
   const mapH = mapW * (WORLD.height / WORLD.width);
   const box = state.mapOpen
     ? { x: (W - mapW) / 2, y: (H - mapH) / 2 + 16, w: mapW, h: mapH }
@@ -476,13 +573,23 @@ function draw() {
   if (state.mode === 'play' && !state.mapOpen && !state.dialogue) {
     const chest = nearestChest();
     const npc = NPCS.find((n) => Math.hypot(n.x - state.player.x, n.y - state.player.y) < 86);
+    const spot = FISH_SPOTS.find((f) => Math.hypot(f.x - state.player.x, f.y - state.player.y) < 120);
+    const bush = BUSHES.find((b) => b.berries > 0 && Math.hypot(b.x - state.player.x, b.y - state.player.y) < 78);
+    const stall = STALLS.find((st) => Math.hypot(st.x - state.player.x, st.y - state.player.y) < 110);
     drawInteractHint(ctx, W, H,
-      chest ? 'E — open treasure chest'
+      state.fishing ? 'E — strike when in the green!'
+        : chest ? 'E — open treasure chest'
+        : spot && !state.mounted ? `E — fish at ${spot.name}`
+        : bush && !state.mounted ? 'E — gather berries'
+        : stall ? 'B — open the market'
         : state.mounted ? 'E — dismount'
         : npc ? `E — talk to ${npc.name}`
         : null);
   }
   drawBanner(ctx, W, state.banner);
+  drawAchievements(ctx, W, state);
+  drawFishing(ctx, W, H, state.fishing);
+  drawShop(ctx, W, H, state, SHOP);
   drawDialogue(ctx, W, H, state.dialogue);
   if (state.mode === 'victory') drawVictory(ctx, W, H, state.time);
   if (state.paused) {
@@ -519,12 +626,35 @@ window.addEventListener('keydown', (e) => {
   if (state.mode === 'title' && (k === 'enter' || k === ' ')) startGame();
   else if (state.mode === 'victory' && k === 'enter') { state.mode = 'play'; }
   else if (state.mode === 'play') {
-    if (k === 'e') interact();
+    if (k === 'e' && !state.shopOpen) interact();
+    if (k === 'b') {
+      const stall = STALLS.find((st) => Math.hypot(st.x - state.player.x, st.y - state.player.y) < 130);
+      if (stall || state.shopOpen) { state.shopOpen = !state.shopOpen; if (state.shopOpen) announce('Market open. Press 1 to 4 to buy, B to close.'); }
+      else floater(state.player.x, state.player.y - 104, 'Find a market stall to shop (B)', '#eaf3ff');
+    }
+    if (state.shopOpen && ['1', '2', '3', '4'].includes(k)) {
+      const item = SHOP[Number(k) - 1];
+      if (item.id !== 'snack' && state.upgrades[item.id]) floater(state.player.x, state.player.y - 104, 'Already owned', '#eaf3ff');
+      else if (state.coins < item.price) { floater(state.player.x, state.player.y - 104, 'Not enough gold', '#ff8fab'); announce('Not enough gold.'); }
+      else {
+        state.coins -= item.price;
+        if (item.id === 'snack') state.hp = Math.min(state.maxHp, state.hp + 2);
+        else {
+          state.upgrades[item.id] = true;
+          if (item.id === 'armor') { state.maxHp += 2; state.hp = state.maxHp; }
+          unlock('shopper');
+        }
+        sfx.quest(); burst(state.player.x, state.player.y - 60, '#ffd166', 28, 160);
+        floater(state.player.x, state.player.y - 110, `🛒 ${item.name}!`, '#ffe08a');
+        announce(`Bought ${item.name}. ${state.coins} gold left.`);
+      }
+    }
     if (k === ' ' && !state.mounted) swingSword();
     if (k === 'm') state.mapOpen = !state.mapOpen;
     if (k === 'n') { state.muted = toggleMute(); floater(state.player.x, state.player.y - 110, state.muted ? 'Sound off' : 'Sound on', '#eaf3ff'); }
     if (k === 'escape') {
-      if (state.mapOpen || state.dialogue) { state.mapOpen = false; state.dialogue = null; }
+      if (state.shopOpen) state.shopOpen = false;
+      else if (state.mapOpen || state.dialogue) { state.mapOpen = false; state.dialogue = null; }
       else state.paused = !state.paused;
     }
   }

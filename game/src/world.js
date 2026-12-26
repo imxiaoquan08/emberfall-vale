@@ -54,14 +54,15 @@ export const ROCKS = [];
 export const GRASS = [];
 {
   const clearOfRoad = (x, y) => ROADS.every((road) => road.every(([rx, ry]) => Math.hypot(rx - x, ry - y) > 130))
-    && LANDMARKS.every((l) => Math.hypot(l.x - x, l.y - y) > 150);
+    && LANDMARKS.every((l) => Math.hypot(l.x - x, l.y - y) > (l.id === 'windmill' ? 230 : 175));
   for (let i = 0; i < 900 && TREES.length < 330; i++) {
     const x = rand(40, WORLD.width - 40), y = rand(60, WORLD.height - 40);
-    if (!clearOfRoad(x, y) || x > 1420 && x < 1760) continue; // keep the river banks open
+    if (!clearOfRoad(x, y) || x > 1420 && x < 1760 || rng() < 0.16) continue; // clearings + open river banks
     const pine = y < 700 || rng() < 0.35;
-    TREES.push({ x, y, s: rand(0.75, 1.5), pine, hue: rand(-14, 14), phase: rand(0, 6.28) });
+    TREES.push({ x, y, s: rand(0.58, 1.62), pine, hue: rand(-24, 24), phase: rand(0, 6.28) });
   }
-  for (let i = 0; i < 700; i++) FLOWERS.push({ x: rand(30, WORLD.width - 30), y: rand(30, WORLD.height - 30), c: ['#ffd166', '#ff8fab', '#c9b8ff', '#ffffff', '#8affc1'][i % 5], s: rand(2, 4.2) });
+  for (let i = 0; i < 46; i++) { const cx = rand(60, WORLD.width - 60), cy = rand(60, WORLD.height - 60);
+    for (let j = 0; j < 15; j++) FLOWERS.push({ x: cx + rand(-70, 70), y: cy + rand(-42, 42), c: ['#ffd166', '#ff8fab', '#c9b8ff', '#ffffff', '#8affc1'][(i + j) % 5], s: rand(2, 4.2) }); }
   for (let i = 0; i < 160; i++) ROCKS.push({ x: rand(30, WORLD.width - 30), y: rand(30, WORLD.height - 30), s: rand(6, 26), a: rand(0, 3.14) });
   for (let i = 0; i < 900; i++) GRASS.push({ x: rand(20, WORLD.width - 20), y: rand(20, WORLD.height - 20), s: rand(5, 11), phase: rand(0, 6.28) });
 }
@@ -107,3 +108,50 @@ export const REGION_NAMES = [
   { name: 'Moon Falls', x: 1780, y: 1250, r: 320 },
   { name: 'The Riverlands', x: 1580, y: 1000, r: 420 },
 ];
+
+/** Fishing spots: rippling rings on sea, river and lake. Press E, then E in the green. */
+export const FISH_SPOTS = [
+  { x: 300, y: 980, name: 'Gull Coast' }, { x: 1510, y: 760, name: 'River Bend' },
+  { x: 1780, y: 1330, name: 'Moon Falls Lake' }, { x: 820, y: 1740, name: 'Lantern Harbor' },
+  { x: 1640, y: 1420, name: 'South River' },
+];
+export const FISH = ['Ember Trout', 'Moon Carp', 'Gull Perch', 'Crystal Koi', 'Lantern Eel'];
+
+/** Berry bushes: gather with E, regrow after a while. Sell or snack. */
+export const BUSHES = [
+  [540, 900], [900, 760], [1180, 1020], [420, 1480], [1320, 560], [1980, 1120],
+  [2280, 880], [760, 1560], [1080, 420], [1900, 620],
+].map(([x, y], i) => ({ id: i, x, y, berries: 3, regrow: 0 }));
+
+/** Market stalls in the village square and harbor: press B to shop. */
+export const STALLS = [
+  { x: 660, y: 1210, color: '#c94f6d', name: "Mira's Market" },
+  { x: 880, y: 1640, color: '#3f7d8c', name: "June's Harbor Stall" },
+];
+export const SHOP = [
+  { id: 'sword', name: 'Ember Sword', price: 40, desc: 'Sword hits deal 2 damage' },
+  { id: 'armor', name: 'Vale Armor', price: 50, desc: '+2 max hearts, refilled' },
+  { id: 'boots', name: 'Swift Boots', price: 35, desc: 'Walk & sprint 18% faster' },
+  { id: 'snack', name: 'Berry Tart', price: 8, desc: 'Restore 2 hearts now' },
+];
+
+/** Wolves: faster, tougher pack hunters of the north and east. */
+export function makeWolves() {
+  const homes = [[1250, 480], [2050, 420], [2250, 620], [950, 640], [1850, 900]];
+  return homes.map(([x, y], i) => ({ id: i, x, y, homeX: x, homeY: y, hp: 5, phase: i * 2.3, vx: 0, vy: 0, hurt: 0, alive: true, face: 1 }));
+}
+
+/** Achievements: small honours for exploring beyond the quest route. */
+export const ACHIEVEMENTS = [
+  { id: 'firstFish', name: 'First Catch', desc: 'Catch a fish' },
+  { id: 'angler', name: 'Vale Angler', desc: 'Catch 5 fish' },
+  { id: 'forager', name: 'Forager', desc: 'Gather 10 berries' },
+  { id: 'wolfbane', name: 'Wolfbane', desc: 'Defeat a wolf' },
+  { id: 'rich', name: 'Well Coined', desc: 'Hold 100 gold' },
+  { id: 'chests', name: 'Chest Hunter', desc: 'Open 3 treasure chests' },
+  { id: 'shopper', name: 'Outfitted', desc: 'Buy an upgrade' },
+];
+
+/** Village lamps and fences: small props that make places feel lived-in. */
+export const LAMPS = [[560, 1140], [690, 1140], [560, 1300], [690, 1300], [1020, 900], [880, 1600], [300, 620], [2120, 820]]
+  .map(([x, y]) => ({ x, y }));
